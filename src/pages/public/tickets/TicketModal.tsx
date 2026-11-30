@@ -62,10 +62,12 @@ const EMPTY: Partial<TicketFormData> = { title: '', salesStartDate: '', salesEnd
 export function TicketModal({ open, onOpenChange, onSave, initial, eventEndDate }: TicketModalProps) {
   const fee = useTicketFee()
 
+  const isEditing = !!initial
   const schema = useMemo(
     () =>
       baseSchema.superRefine((d, ctx) => {
-        if (d.salesStartDate && d.salesStartDate < toDateInput()) {
+        // Ao editar ingresso existente, não bloqueia salesStartDate no passado
+        if (!isEditing && d.salesStartDate && d.salesStartDate < toDateInput()) {
           ctx.addIssue({ code: 'custom', path: ['salesStartDate'], message: 'O início não pode estar no passado' })
         }
         if (d.salesStartDate && d.salesEndDate && d.salesEndDate < d.salesStartDate) {
@@ -75,7 +77,7 @@ export function TicketModal({ open, onOpenChange, onSave, initial, eventEndDate 
           ctx.addIssue({ code: 'custom', path: ['salesEndDate'], message: 'As vendas não podem terminar depois do evento' })
         }
       }),
-    [eventEndDate]
+    [eventEndDate, isEditing]
   )
 
   const {

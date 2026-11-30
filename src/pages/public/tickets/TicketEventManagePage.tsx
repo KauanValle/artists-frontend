@@ -22,6 +22,7 @@ import {
   Undo2,
   Users,
   X,
+  ChevronDown,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -424,10 +425,15 @@ function OrdersTab({ eventId, eventName, isAdmin = false }: { eventId: string; e
     })
   }, [data, query, filter])
 
-  const exportCsv = () => {
-    const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`
+  const exportCsv = (mode: 'buyers' | 'all') => {
+    const source = mode === 'buyers' ? rows.filter((o) => o.status === 'Paid') : rows
+    if (source.length === 0) {
+      toast.error('Nenhum registro para exportar.')
+      return
+    }
+    const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"` 
     const header = ['Nome', 'CPF', 'E-mail', 'Telefone', 'Ingresso', 'Quantidade', 'Total', 'Status', 'Pedido em', 'Pago em', 'Entradas']
-    const lines = rows.map((o) =>
+    const lines = source.map((o) =>
       [
         o.buyerName,
         fmtCpf(o.buyerCpf),
@@ -444,10 +450,11 @@ function OrdersTab({ eventId, eventName, isAdmin = false }: { eventId: string; e
         .map(esc)
         .join(';')
     )
+    const suffix = mode === 'buyers' ? 'compradores' : 'pedidos'
     const blob = new Blob(['﻿' + [header.map(esc).join(';'), ...lines].join('\r\n')], { type: 'text/csv;charset=utf-8' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
-    a.download = `pedidos-${eventName.replace(/[^a-zA-Z0-9]+/g, '-').toLowerCase()}.csv`
+    a.download = `${suffix}-${eventName.replace(/[^a-zA-Z0-9]+/g, '-').toLowerCase()}.csv`
     a.click()
     URL.revokeObjectURL(a.href)
   }
@@ -474,9 +481,21 @@ function OrdersTab({ eventId, eventName, isAdmin = false }: { eventId: string; e
               {label}
             </Button>
           ))}
-          <Button size="sm" variant="outline" className="gap-1.5" onClick={exportCsv} disabled={rows.length === 0}>
-            <Download className="h-4 w-4" /> CSV
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" variant="outline" className="gap-1.5" disabled={rows.length === 0}>
+                <Download className="h-4 w-4" /> Exportar <ChevronDown className="h-3 w-3" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => exportCsv('buyers')}>
+                Apenas compradores (pagos)
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => exportCsv('all')}>
+                Todos os pedidos
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
