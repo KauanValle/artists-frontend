@@ -6,10 +6,12 @@ import {
   ArrowLeft,
   BarChart3,
   CheckCircle,
+  ClipboardCopy,
   Copy,
   Download,
   Eye,
   ExternalLink,
+  FileText,
   KeyRound,
   Loader2,
   Mail,
@@ -431,38 +433,80 @@ function OrdersTab({ eventId, eventName, isAdmin = false }: { eventId: string; e
     })
   }, [data, query, filter])
 
-  const exportCsv = (mode: 'buyers' | 'all') => {
+  const exportPdf = async (mode: 'buyers' | 'all') => {
     const source = mode === 'buyers' ? rows.filter((o) => o.status === 'Paid') : rows
-    if (source.length === 0) {
-      toast.error('Nenhum registro para exportar.')
-      return
-    }
-    const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"` 
-    const header = ['Nome', 'CPF', 'E-mail', 'Telefone', 'Ingresso', 'Quantidade', 'Total', 'Status', 'Pedido em', 'Pago em', 'Entradas']
-    const lines = source.map((o) =>
-      [
-        o.buyerName,
+    if (source.length === 0) { toast.error('Nenhum registro para exportar.'); return }
+    const { jsPDF } = await import('jspdf')
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' })
+    const pageW = doc.internal.pageSize.getWidth()
+    const pageH = doc.internal.pageSize.getHeight()
+    const mx = 10; let y = 15
+    const suffix = mode === 'buyers' ? 'Compradores (pagos)' : 'Todos os pedidos'
+    doc.setFontSize(14); doc.setFont('helvetica', 'bold')
+    doc.text(`${eventName} — ${suffix}`, mx, y); y += 8
+    // Header
+    const cols = [
+      { label: 'Nome', x: mx, w: 45 },
+      { label: 'CPF', x: mx + 45, w: 30 },
+      { label: 'E-mail', x: mx + 75, w: 50 },
+      { label: 'Telefone', x: mx + 125, w: 30 },
+      { label: 'Ingresso', x: mx + 155, w: 35 },
+      { label: 'Qtd', x: mx + 190, w: 10 },
+      { label: 'Total', x: mx + 200, w: 22 },
+      { label: 'Status', x: mx + 222, w: 20 },
+      { label: 'Data', x: mx + 242, w: 35 },
+    ]
+    doc.setFillColor(124, 58, 237); doc.rect(mx, y - 4, pageW - mx * 2, 7, 'F')
+    doc.setFontSize(7); doc.setFont('helvetica', 'bold'); doc.setTextColor(255, 255, 255)
+    cols.forEach(c => doc.text(c.label, c.x + 1, y))
+    y += 6; doc.setTextColor(30, 30, 40); doc.setFont('helvetica', 'normal')
+    source.forEach((o, i) => {
+      if (y > pageH - 15) { doc.addPage(); y = 15 }
+      if (i % 2 === 0) { doc.setFillColor(245, 245, 250); doc.rect(mx, y - 3.5, pageW - mx * 2, 5.5, 'F') }
+      const vals = [
+        o.buyerName.slice(0, 25),
         fmtCpf(o.buyerCpf),
-        o.buyerEmail,
+        o.buyerEmail.slice(0, 30),
         fmtPhone(o.buyerPhone),
-        o.ticketTitle,
-        o.quantity,
-        o.totalAmount.toFixed(2).replace('.', ','),
+        o.ticketTitle.slice(0, 20),
+        String(o.quantity),
+        o.totalAmount === 0 ? 'Grátis' : formatMoney(o.totalAmount),
         STATUS_LABEL(o),
-        formatDateTime(o.createdAt),
-        o.paidAt ? formatDateTime(o.paidAt) : '',
-        `${o.checkedIn}/${o.quantity}`,
+        o.paidAt ? formatDateTime(o.paidAt) : formatDateTime(o.createdAt),
       ]
-        .map(esc)
-        .join(';')
+      doc.setFontSize(6.5)
+      vals.forEach((v, ci) => doc.text(v, cols[ci].x + 1, y))
+      y += 5.5
+    })
+    // Rodapé
+    doc.setFontSize(7); doc.setTextColor(120, 120, 130)
+    doc.text(`Total: ${source.length} registro(s) · Gerado em ${formatDateTime(new Date())}`, mx, pageH - 5)
+    const slug = eventName.replace(/[^a-zA-Z0-9]+/g, '-').toLowerCase()
+    doc.save(`${mode === 'buyers' ? 'compradores' : 'pedidos'}-${slug}.pdf`)
+    toast.success('PDF gerado com sucesso!')
+  }
+
+  const exportTexto = (mode: 'buyers' | 'all') => {
+    const source = mode === 'buyers' ? rows.filter((o) => o.status === 'Paid') : rows
+    if (source.length === 0) { toast.error('Nenhum registro para copiar.'); return }
+    const titulo = mode === 'buyers' ? 'Compradores (pagos)' : 'Todos os pedidos'
+    const lines = source.map((o, i) => {
+      const status = STATUS_LABEL(o)
+      const data = o.paidAt ? `Pago em ${formatDateTime(o.paidAt)}` : `Pedido em ${formatDateTime(o.createdAt)}`
+      const valor = o.totalAmount === 0 ? 'Gratuito' : formatMoney(o.totalAmount)
+      return [
+        `${i + 1}. ${o.buyerName}`,
+        `   CPF: ${fmtCpf(o.buyerCpf)} | Tel: ${fmtPhone(o.buyerPhone)}`,
+        `   ${o.buyerEmail}`,
+        `   ${o.quantity}x ${o.ticketTitle} — ${valor} (${status})`,
+        o.status === 'Paid' ? `   Entradas: ${o.checkedIn}/${o.quantity} | ${data}` : `   ${data}`,
+      ].join('\n')
+    })
+    const text = `${eventName} — ${titulo}\n${'—'.repeat(40)}\n\n${lines.join('\n\n')}\n\nTotal: ${source.length} registro(s)`
+    navigator.clipboard.writeText(text).then(
+      () => toast.success('Lista copiada para a área de transferência!'),
+      () => toast.error('Não foi possível copiar.')
     )
-    const suffix = mode === 'buyers' ? 'compradores' : 'pedidos'
-    const blob = new Blob(['﻿' + [header.map(esc).join(';'), ...lines].join('\r\n')], { type: 'text/csv;charset=utf-8' })
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob)
-    a.download = `${suffix}-${eventName.replace(/[^a-zA-Z0-9]+/g, '-').toLowerCase()}.csv`
-    a.click()
-    URL.revokeObjectURL(a.href)
   }
 
   if (isLoading) return <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>
@@ -494,11 +538,17 @@ function OrdersTab({ eventId, eventName, isAdmin = false }: { eventId: string; e
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => exportCsv('buyers')}>
-                Apenas compradores (pagos)
+              <DropdownMenuItem onClick={() => exportPdf('buyers')}>
+                <FileText className="mr-2 h-4 w-4" /> PDF — apenas compradores
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => exportCsv('all')}>
-                Todos os pedidos
+              <DropdownMenuItem onClick={() => exportPdf('all')}>
+                <FileText className="mr-2 h-4 w-4" /> PDF — todos os pedidos
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => exportTexto('buyers')}>
+                <ClipboardCopy className="mr-2 h-4 w-4" /> Texto — apenas compradores
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => exportTexto('all')}>
+                <ClipboardCopy className="mr-2 h-4 w-4" /> Texto — todos os pedidos
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
