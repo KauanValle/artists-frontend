@@ -456,6 +456,8 @@ export interface CreateTicketOrderPayload {
   email: string
   cpf: string
   quantity: number
+  countryCode?: string
+  isForeigner?: boolean
 }
 
 export interface TicketOrder {

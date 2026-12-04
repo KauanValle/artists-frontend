@@ -1,10 +1,10 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { toast } from 'sonner'
-import { CheckCircle2, CreditCard, Loader2, ShoppingCart } from 'lucide-react'
+import { CheckCircle2, ChevronDown, CreditCard, Loader2, ShoppingCart } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -45,24 +45,110 @@ export function isValidCpf(value: string): boolean {
   return true
 }
 
-const schema = z.object({
+// ── DDI list (most common first, then alphabetical) ─────────────────
+interface CountryCode { code: string; country: string; flag: string }
+const COUNTRY_CODES: CountryCode[] = [
+  { code: '55', country: 'Brasil', flag: '🇧🇷' },
+  { code: '1', country: 'Estados Unidos / Canadá', flag: '🇺🇸' },
+  { code: '351', country: 'Portugal', flag: '🇵🇹' },
+  { code: '54', country: 'Argentina', flag: '🇦🇷' },
+  { code: '56', country: 'Chile', flag: '🇨🇱' },
+  { code: '57', country: 'Colômbia', flag: '🇨🇴' },
+  { code: '58', country: 'Venezuela', flag: '🇻🇪' },
+  { code: '591', country: 'Bolívia', flag: '🇧🇴' },
+  { code: '595', country: 'Paraguai', flag: '🇵🇾' },
+  { code: '598', country: 'Uruguai', flag: '🇺🇾' },
+  { code: '593', country: 'Equador', flag: '🇪🇨' },
+  { code: '51', country: 'Peru', flag: '🇵🇪' },
+  { code: '52', country: 'México', flag: '🇲🇽' },
+  { code: '33', country: 'França', flag: '🇫🇷' },
+  { code: '34', country: 'Espanha', flag: '🇪🇸' },
+  { code: '39', country: 'Itália', flag: '🇮🇹' },
+  { code: '44', country: 'Reino Unido', flag: '🇬🇧' },
+  { code: '49', country: 'Alemanha', flag: '🇩🇪' },
+  { code: '81', country: 'Japão', flag: '🇯🇵' },
+  { code: '82', country: 'Coreia do Sul', flag: '🇰🇷' },
+  { code: '86', country: 'China', flag: '🇨🇳' },
+  { code: '91', country: 'Índia', flag: '🇮🇳' },
+  { code: '61', country: 'Austrália', flag: '🇦🇺' },
+  { code: '27', country: 'África do Sul', flag: '🇿🇦' },
+  { code: '7', country: 'Rússia', flag: '🇷🇺' },
+  { code: '20', country: 'Egito', flag: '🇪🇬' },
+  { code: '30', country: 'Grécia', flag: '🇬🇷' },
+  { code: '31', country: 'Países Baixos', flag: '🇳🇱' },
+  { code: '32', country: 'Bélgica', flag: '🇧🇪' },
+  { code: '36', country: 'Hungria', flag: '🇭🇺' },
+  { code: '40', country: 'Romênia', flag: '🇷🇴' },
+  { code: '41', country: 'Suíça', flag: '🇨🇭' },
+  { code: '43', country: 'Áustria', flag: '🇦🇹' },
+  { code: '45', country: 'Dinamarca', flag: '🇩🇰' },
+  { code: '46', country: 'Suécia', flag: '🇸🇪' },
+  { code: '47', country: 'Noruega', flag: '🇳🇴' },
+  { code: '48', country: 'Polônia', flag: '🇵🇱' },
+  { code: '53', country: 'Cuba', flag: '🇨🇺' },
+  { code: '60', country: 'Malásia', flag: '🇲🇾' },
+  { code: '62', country: 'Indonésia', flag: '🇮🇩' },
+  { code: '63', country: 'Filipinas', flag: '🇵🇭' },
+  { code: '64', country: 'Nova Zelândia', flag: '🇳🇿' },
+  { code: '65', country: 'Singapura', flag: '🇸🇬' },
+  { code: '66', country: 'Tailândia', flag: '🇹🇭' },
+  { code: '90', country: 'Turquia', flag: '🇹🇷' },
+  { code: '92', country: 'Paquistão', flag: '🇵🇰' },
+  { code: '93', country: 'Afeganistão', flag: '🇦🇫' },
+  { code: '94', country: 'Sri Lanka', flag: '🇱🇰' },
+  { code: '212', country: 'Marrocos', flag: '🇲🇦' },
+  { code: '213', country: 'Argélia', flag: '🇩🇿' },
+  { code: '216', country: 'Tunísia', flag: '🇹🇳' },
+  { code: '234', country: 'Nigéria', flag: '🇳🇬' },
+  { code: '254', country: 'Quênia', flag: '🇰🇪' },
+  { code: '353', country: 'Irlanda', flag: '🇮🇪' },
+  { code: '354', country: 'Islândia', flag: '🇮🇸' },
+  { code: '358', country: 'Finlândia', flag: '🇫🇮' },
+  { code: '370', country: 'Lituânia', flag: '🇱🇹' },
+  { code: '371', country: 'Letônia', flag: '🇱🇻' },
+  { code: '372', country: 'Estônia', flag: '🇪🇪' },
+  { code: '380', country: 'Ucrânia', flag: '🇺🇦' },
+  { code: '852', country: 'Hong Kong', flag: '🇭🇰' },
+  { code: '853', country: 'Macau', flag: '🇲🇴' },
+  { code: '855', country: 'Camboja', flag: '🇰🇭' },
+  { code: '880', country: 'Bangladesh', flag: '🇧🇩' },
+  { code: '886', country: 'Taiwan', flag: '🇹🇼' },
+  { code: '960', country: 'Maldivas', flag: '🇲🇻' },
+  { code: '961', country: 'Líbano', flag: '🇱🇧' },
+  { code: '962', country: 'Jordânia', flag: '🇯🇴' },
+  { code: '964', country: 'Iraque', flag: '🇮🇶' },
+  { code: '966', country: 'Arábia Saudita', flag: '🇸🇦' },
+  { code: '971', country: 'Emirados Árabes', flag: '🇦🇪' },
+  { code: '972', country: 'Israel', flag: '🇮🇱' },
+  { code: '974', country: 'Catar', flag: '🇶🇦' },
+  { code: '994', country: 'Azerbaijão', flag: '🇦🇿' },
+]
+
+const brSchema = z.object({
   fullName: z
-    .string()
-    .trim()
-    .min(3, 'Informe o nome completo')
-    .max(200, 'Máximo de 200 caracteres')
-    .refine((v) => v.split(/\s+/).filter(Boolean).length >= 2, 'Informe o nome completo (nome e sobrenome)'),
+    .string().trim().min(3, 'Informe o nome completo').max(200, 'Máximo de 200 caracteres')
+    .refine((v) => v.split(/\s+/).filter(Boolean).length >= 2, 'Informe nome e sobrenome'),
   phone: z.string().refine((v) => [10, 11].includes(onlyDigits(v).length), 'Telefone inválido (DDD + número)'),
   email: z.string().trim().min(1, 'Informe o e-mail').email('E-mail inválido').max(200, 'Máximo de 200 caracteres'),
   cpf: z.string().refine(isValidCpf, 'CPF inválido'),
   quantity: z
     .number({ invalid_type_error: 'Informe a quantidade', required_error: 'Informe a quantidade' })
-    .int('Use um número inteiro')
-    .min(1, 'Mínimo de 1 ingresso')
-    .max(MAX_PER_ORDER, `Máximo de ${MAX_PER_ORDER} ingressos por compra`),
+    .int('Use um número inteiro').min(1, 'Mínimo de 1 ingresso').max(MAX_PER_ORDER, `Máximo de ${MAX_PER_ORDER} ingressos por compra`),
 })
 
-type FormData = z.infer<typeof schema>
+const foreignerSchema = z.object({
+  fullName: z
+    .string().trim().min(3, 'Informe o nome completo').max(200, 'Máximo de 200 caracteres')
+    .refine((v) => v.split(/\s+/).filter(Boolean).length >= 2, 'Informe nome e sobrenome'),
+  phone: z.string().refine((v) => onlyDigits(v).length >= 4, 'Telefone inválido'),
+  email: z.string().trim().min(1, 'Informe o e-mail').email('E-mail inválido').max(200, 'Máximo de 200 caracteres'),
+  cpf: z.string().optional(),
+  quantity: z
+    .number({ invalid_type_error: 'Informe a quantidade', required_error: 'Informe a quantidade' })
+    .int('Use um número inteiro').min(1, 'Mínimo de 1 ingresso').max(MAX_PER_ORDER, `Máximo de ${MAX_PER_ORDER} ingressos por compra`),
+})
+
+type FormData = z.infer<typeof brSchema>
 
 const EMPTY: FormData = { fullName: '', phone: '', email: '', cpf: '', quantity: 1 }
 
@@ -78,12 +164,20 @@ export function BuyTicketModal({ eventId, ticket, onOpenChange }: BuyTicketModal
   const open = ticket !== null
   const maxQty = ticket ? Math.max(1, Math.min(MAX_PER_ORDER, ticket.available)) : MAX_PER_ORDER
 
+  const [isForeigner, setIsForeigner] = useState(false)
+  const [countryCode, setCountryCode] = useState('55')
+  const [ddiOpen, setDdiOpen] = useState(false)
+  const [ddiSearch, setDdiSearch] = useState('')
+
+  const schema = useMemo(() => (isForeigner ? foreignerSchema : brSchema), [isForeigner])
+
   const {
     register,
     handleSubmit,
     reset,
     watch,
     setValue,
+    clearErrors,
     formState: { errors },
   } = useForm<FormData>({ resolver: zodResolver(schema), defaultValues: EMPTY })
 
@@ -95,8 +189,10 @@ export function BuyTicketModal({ eventId, ticket, onOpenChange }: BuyTicketModal
           fullName: data.fullName,
           phone: onlyDigits(data.phone),
           email: data.email,
-          cpf: onlyDigits(data.cpf),
+          cpf: isForeigner ? '' : onlyDigits(data.cpf ?? ''),
           quantity: data.quantity,
+          countryCode,
+          isForeigner,
         })
       ).data,
     onSuccess: () => {
@@ -115,6 +211,10 @@ export function BuyTicketModal({ eventId, ticket, onOpenChange }: BuyTicketModal
       reset(EMPTY)
       mutation.reset()
       checkout.reset()
+      setIsForeigner(false)
+      setCountryCode('55')
+      setDdiOpen(false)
+      setDdiSearch('')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, reset])
@@ -129,6 +229,30 @@ export function BuyTicketModal({ eventId, ticket, onOpenChange }: BuyTicketModal
   const total = ticket && Number.isFinite(qty) && qty > 0 ? ticket.buyerPrice * qty : null
   const err = (msg?: string) => (msg ? <p className="text-xs text-destructive">{msg}</p> : null)
   const order: TicketOrder | undefined = mutation.data
+
+  const selectedDdi = COUNTRY_CODES.find((c) => c.code === countryCode) ?? COUNTRY_CODES[0]
+
+  const filteredDdi = useMemo(() => {
+    if (!ddiSearch.trim()) return COUNTRY_CODES
+    const q = ddiSearch.toLowerCase()
+    return COUNTRY_CODES.filter((c) => c.country.toLowerCase().includes(q) || c.code.includes(q))
+  }, [ddiSearch])
+
+  const handleForeignerToggle = () => {
+    setIsForeigner((prev) => {
+      const next = !prev
+      if (next) {
+        setCountryCode('1') // default to US for foreigners
+        setValue('cpf', '')
+        clearErrors('cpf')
+      } else {
+        setCountryCode('55')
+      }
+      setValue('phone', '')
+      clearErrors('phone')
+      return next
+    })
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -207,46 +331,126 @@ export function BuyTicketModal({ eventId, ticket, onOpenChange }: BuyTicketModal
             </DialogHeader>
 
             <form onSubmit={handleSubmit((d) => mutation.mutate(d))} className="space-y-4" noValidate>
+              {/* Toggle estrangeiro */}
+              <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-border/50 bg-muted/30 px-3 py-2.5 text-sm transition-colors hover:bg-muted/50">
+                <input
+                  type="checkbox"
+                  checked={isForeigner}
+                  onChange={handleForeignerToggle}
+                  className="h-4 w-4 rounded border-border accent-primary"
+                />
+                <span>Sou estrangeiro / <span className="text-muted-foreground">I&apos;m a foreigner</span></span>
+              </label>
+
               <div className="space-y-1.5">
-                <Label htmlFor="by-name">Nome completo</Label>
-                <Input id="by-name" autoComplete="name" placeholder="Seu nome completo" {...register('fullName')} />
+                <Label htmlFor="by-name">
+                  {isForeigner ? 'Full name / Nome completo' : 'Nome completo'}
+                </Label>
+                <Input id="by-name" autoComplete="name" placeholder={isForeigner ? 'Your full name' : 'Seu nome completo'} {...register('fullName')} />
                 {err(errors.fullName?.message)}
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className={`grid gap-3 ${isForeigner ? '' : 'sm:grid-cols-2'}`}>
                 <div className="space-y-1.5">
-                  <Label htmlFor="by-phone">Telefone</Label>
-                  <Input
-                    id="by-phone"
-                    type="tel"
-                    inputMode="tel"
-                    autoComplete="tel"
-                    placeholder="(11) 99999-9999"
-                    {...register('phone', { onChange: (e) => setValue('phone', maskPhone(e.target.value)) })}
-                  />
+                  <Label htmlFor="by-phone">
+                    {isForeigner ? 'Phone / Telefone' : 'Telefone'}
+                  </Label>
+                  <div className="flex gap-1.5">
+                    {/* DDI selector */}
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setDdiOpen(!ddiOpen)}
+                        className="flex h-9 min-w-[90px] items-center gap-1 rounded-md border border-input bg-background px-2.5 text-sm transition-colors hover:bg-accent focus:outline-none focus:ring-2 focus:ring-ring"
+                      >
+                        <span>{selectedDdi.flag}</span>
+                        <span className="font-medium">+{selectedDdi.code}</span>
+                        <ChevronDown className="ml-auto h-3.5 w-3.5 text-muted-foreground" />
+                      </button>
+                      {ddiOpen && (
+                        <div className="absolute left-0 top-full z-50 mt-1 max-h-56 w-72 overflow-hidden rounded-lg border border-border bg-popover shadow-lg">
+                          <div className="border-b border-border p-1.5">
+                            <input
+                              type="text"
+                              value={ddiSearch}
+                              onChange={(e) => setDdiSearch(e.target.value)}
+                              placeholder="Buscar país..."
+                              className="h-8 w-full rounded-md border-0 bg-muted/50 px-2.5 text-sm outline-none placeholder:text-muted-foreground"
+                              autoFocus
+                            />
+                          </div>
+                          <ul className="max-h-44 overflow-y-auto py-1">
+                            {filteredDdi.map((c) => (
+                              <li key={c.code}>
+                                <button
+                                  type="button"
+                                  className={`flex w-full items-center gap-2 px-3 py-1.5 text-sm transition-colors hover:bg-accent ${c.code === countryCode ? 'bg-accent font-medium' : ''}`}
+                                  onClick={() => {
+                                    setCountryCode(c.code)
+                                    setDdiOpen(false)
+                                    setDdiSearch('')
+                                    setValue('phone', '')
+                                  }}
+                                >
+                                  <span>{c.flag}</span>
+                                  <span className="flex-1 text-left">{c.country}</span>
+                                  <span className="text-muted-foreground">+{c.code}</span>
+                                </button>
+                              </li>
+                            ))}
+                            {filteredDdi.length === 0 && (
+                              <li className="px-3 py-2 text-center text-xs text-muted-foreground">Nenhum país encontrado</li>
+                            )}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                    <Input
+                      id="by-phone"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      className="flex-1"
+                      placeholder={countryCode === '55' ? '(11) 99999-9999' : '000 000 0000'}
+                      {...register('phone', {
+                        onChange: (e) => {
+                          if (countryCode === '55') {
+                            setValue('phone', maskPhone(e.target.value))
+                          } else {
+                            // Internacional: apenas dígitos
+                            setValue('phone', onlyDigits(e.target.value).slice(0, 15))
+                          }
+                        },
+                      })}
+                    />
+                  </div>
                   {err(errors.phone?.message)}
                 </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="by-cpf">CPF</Label>
-                  <Input
-                    id="by-cpf"
-                    inputMode="numeric"
-                    placeholder="000.000.000-00"
-                    {...register('cpf', { onChange: (e) => setValue('cpf', maskCpf(e.target.value)) })}
-                  />
-                  {err(errors.cpf?.message)}
-                </div>
+                {!isForeigner && (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="by-cpf">CPF</Label>
+                    <Input
+                      id="by-cpf"
+                      inputMode="numeric"
+                      placeholder="000.000.000-00"
+                      {...register('cpf', { onChange: (e) => setValue('cpf', maskCpf(e.target.value)) })}
+                    />
+                    {err(errors.cpf?.message)}
+                  </div>
+                )}
               </div>
 
               <div className="space-y-1.5">
                 <Label htmlFor="by-email">E-mail</Label>
-                <Input id="by-email" type="email" autoComplete="email" placeholder="voce@email.com" {...register('email')} />
+                <Input id="by-email" type="email" autoComplete="email" placeholder={isForeigner ? 'you@email.com' : 'voce@email.com'} {...register('email')} />
                 {err(errors.email?.message)}
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
-                  <Label htmlFor="by-qty">Quantidade de ingressos</Label>
+                  <Label htmlFor="by-qty">
+                    {isForeigner ? 'Tickets / Quantidade' : 'Quantidade de ingressos'}
+                  </Label>
                   <Input
                     id="by-qty"
                     type="number"
@@ -267,11 +471,11 @@ export function BuyTicketModal({ eventId, ticket, onOpenChange }: BuyTicketModal
 
               <div className="flex flex-col-reverse justify-end gap-2 pt-1 sm:flex-row">
                 <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                  Cancelar
+                  {isForeigner ? 'Cancel' : 'Cancelar'}
                 </Button>
                 <Button type="submit" disabled={mutation.isPending} className="gap-2">
                   {mutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Finalizar pagamento
+                  {isForeigner ? 'Complete purchase' : 'Finalizar pagamento'}
                 </Button>
               </div>
             </form>
