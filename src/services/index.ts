@@ -825,7 +825,7 @@ export interface CouponValidation {
 }
 
 export const adminCouponsApi = {
-  list: (eventId: string) => api.get<DiscountCoupon[]>(`/admin/discount-coupons?ticketEventId=${eventId}`),
+  list: (eventId: string) => api.get<DiscountCoupon[]>(`/admin/discount-coupons/${eventId}`),
   create: (payload: CreateCouponPayload) => api.post<DiscountCoupon>('/admin/discount-coupons', payload),
   update: (id: string, payload: UpdateCouponPayload) => api.put<DiscountCoupon>(`/admin/discount-coupons/${id}`, payload),
   remove: (id: string) => api.delete(`/admin/discount-coupons/${id}`),
