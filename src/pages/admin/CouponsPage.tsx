@@ -80,7 +80,7 @@ function EventSelector({ onSelect }: { onSelect: (e: AdminTicketEvent) => void }
           <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
         </div>
       ) : filtered.length === 0 ? (
-        <EmptyState icon={Tag} message="Nenhum evento encontrado" />
+        <EmptyState icon={<Tag className="h-8 w-8" />} title="Nenhum evento encontrado" />
       ) : (
         <div className="space-y-2">
           {filtered.map((e) => (
@@ -209,7 +209,7 @@ function CouponManager({ event, onBack }: { event: AdminTicketEvent; onBack: () 
           <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
         </div>
       ) : !coupons || coupons.length === 0 ? (
-        <EmptyState icon={Tag} message="Nenhum cupom criado para este evento" />
+        <EmptyState icon={<Tag className="h-8 w-8" />} title="Nenhum cupom criado para este evento" />
       ) : (
         <div className="space-y-2">
           {coupons.map((c) => (

@@ -148,9 +148,11 @@ const foreignerSchema = z.object({
     .int('Use um número inteiro').min(1, 'Mínimo de 1 ingresso').max(MAX_PER_ORDER, `Máximo de ${MAX_PER_ORDER} ingressos por compra`),
 })
 
-type FormData = z.infer<typeof brSchema>
+type BrFormData = z.infer<typeof brSchema>
+type ForeignerFormData = z.infer<typeof foreignerSchema>
+type FormData = BrFormData | ForeignerFormData
 
-const EMPTY: FormData = { fullName: '', phone: '', email: '', cpf: '', quantity: 1 }
+const EMPTY: BrFormData = { fullName: '', phone: '', email: '', cpf: '', quantity: 1 }
 
 interface BuyTicketModalProps {
   eventId: string
@@ -185,10 +187,11 @@ export function BuyTicketModal({ eventId, ticket, onOpenChange }: BuyTicketModal
     setValue,
     clearErrors,
     formState: { errors },
-  } = useForm<FormData>({ resolver: zodResolver(schema), defaultValues: EMPTY })
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  } = useForm<BrFormData>({ resolver: zodResolver(schema) as any, defaultValues: EMPTY })
 
   const mutation = useMutation({
-    mutationFn: async (data: FormData) =>
+    mutationFn: async (data: BrFormData) =>
       (
         await ticketOrdersApi.create(eventId, {
           eventTicketId: ticket!.id,
@@ -279,7 +282,7 @@ export function BuyTicketModal({ eventId, ticket, onOpenChange }: BuyTicketModal
         setCouponValidation(res.data)
         setCouponError('')
       } else {
-        setCouponError(res.data.message)
+        setCouponError(res.data.message ?? 'Cupom inválido')
         setCouponValidation(null)
       }
     } catch (e) {
