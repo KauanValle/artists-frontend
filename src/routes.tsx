@@ -60,6 +60,7 @@ import {AdminWithdrawalsPage} from '@/pages/admin/AdminWithdrawalsPage'
 import {CampaignsPage} from '@/pages/admin/CampaignsPage'
 import {AdminTicketEventsPage} from '@/pages/admin/AdminTicketEventsPage'
 import {PaymentLinksPage} from '@/pages/admin/PaymentLinksPage'
+import {CouponsPage} from '@/pages/admin/CouponsPage'
 import {PayLinkPage} from '@/pages/public/PayLinkPage'
 import {CampaignPage} from '@/pages/public/CampaignPage'
 import {CampaignsListPage} from '@/pages/public/CampaignsListPage'
@@ -190,6 +191,7 @@ export const router = createBrowserRouter([
           { path: '/admin/ingressos', element: <AdminTicketEventsPage /> },
           { path: '/admin/campanhas', element: <CampaignsPage /> },
           { path: '/admin/links-pagamento', element: <PaymentLinksPage /> },
+          { path: '/admin/cupons', element: <CouponsPage /> },
         ],
       },
     ],

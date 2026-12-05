@@ -24,6 +24,7 @@ import {
     Wallet,
     Ticket,
     Link2,
+    Tag,
 } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { useQuery } from '@tanstack/react-query'
@@ -177,6 +178,7 @@ const adminNav: NavEntry[] = [
     { to: '/admin/saques', label: 'Solicitação de Saque', icon: Wallet },
     { to: '/admin/campanhas', label: 'Campanhas', icon: Megaphone },
     { to: '/admin/links-pagamento', label: 'Link de Pagamento', icon: Link2 },
+    { to: '/admin/cupons', label: 'Cupons', icon: Tag },
     { to: '/usuarios', label: 'Usuarios', icon: PersonStandingIcon },
 ]
 

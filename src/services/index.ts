@@ -458,6 +458,7 @@ export interface CreateTicketOrderPayload {
   quantity: number
   countryCode?: string
   isForeigner?: boolean
+  couponCode?: string
 }
 
 export interface TicketOrder {
@@ -470,6 +471,7 @@ export interface TicketOrder {
   quantity: number
   unitPrice: number
   totalAmount: number
+  discountAmount: number
   status: string
 }
 
@@ -780,4 +782,56 @@ export const adminPaymentLinksApi = {
     api.post<AdminPaymentLink>('/admin/payment-links', data),
   refresh: (id: string) => api.post<AdminPaymentLink>(`/admin/payment-links/${id}/refresh`),
   cancel: (id: string) => api.post<AdminPaymentLink>(`/admin/payment-links/${id}/cancel`),
+}
+
+// --- Discount Coupons ---
+
+export interface DiscountCoupon {
+  id: string
+  ticketEventId: string
+  code: string
+  discountType: 'Percentage' | 'Fixed'
+  discountValue: number
+  maxUses: number | null
+  usedCount: number
+  expiresAt: string | null
+  isActive: boolean
+  createdAt: string
+}
+
+export interface CreateCouponPayload {
+  ticketEventId: string
+  code: string
+  discountType: 'Percentage' | 'Fixed'
+  discountValue: number
+  maxUses?: number | null
+  expiresAt?: string | null
+}
+
+export interface UpdateCouponPayload {
+  discountType?: 'Percentage' | 'Fixed'
+  discountValue?: number
+  maxUses?: number | null
+  expiresAt?: string | null
+  isActive?: boolean
+}
+
+export interface CouponValidation {
+  valid: boolean
+  message?: string
+  discountType?: string
+  discountValue?: number
+  discountedTotal?: number
+}
+
+export const adminCouponsApi = {
+  list: (eventId: string) => api.get<DiscountCoupon[]>(`/admin/discount-coupons?ticketEventId=${eventId}`),
+  create: (payload: CreateCouponPayload) => api.post<DiscountCoupon>('/admin/discount-coupons', payload),
+  update: (id: string, payload: UpdateCouponPayload) => api.put<DiscountCoupon>(`/admin/discount-coupons/${id}`, payload),
+  remove: (id: string) => api.delete(`/admin/discount-coupons/${id}`),
+}
+
+export const publicCouponsApi = {
+  validate: (eventId: string, code: string, quantity: number, eventTicketId: string) =>
+    api.post<CouponValidation>(`/public/ticket-events/${eventId}/coupons/validate`, { code, quantity, eventTicketId }),
 }

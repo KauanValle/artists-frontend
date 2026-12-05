@@ -4,13 +4,13 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { toast } from 'sonner'
-import { CheckCircle2, ChevronDown, CreditCard, Loader2, ShoppingCart } from 'lucide-react'
+import { CheckCircle2, ChevronDown, CreditCard, Loader2, ShoppingCart, Tag, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { formatMoney } from '@/lib/utils'
-import { ticketOrdersApi, type EventTicket, type TicketOrder } from '@/services'
+import { ticketOrdersApi, publicCouponsApi, type EventTicket, type TicketOrder, type CouponValidation } from '@/services'
 import { extractApiError } from '@/services/api'
 
 const MAX_PER_ORDER = 10
@@ -169,6 +169,12 @@ export function BuyTicketModal({ eventId, ticket, onOpenChange }: BuyTicketModal
   const [ddiOpen, setDdiOpen] = useState(false)
   const [ddiSearch, setDdiSearch] = useState('')
 
+  // Coupon state
+  const [couponCode, setCouponCode] = useState('')
+  const [couponValidation, setCouponValidation] = useState<CouponValidation | null>(null)
+  const [couponLoading, setCouponLoading] = useState(false)
+  const [couponError, setCouponError] = useState('')
+
   const schema = useMemo(() => (isForeigner ? foreignerSchema : brSchema), [isForeigner])
 
   const {
@@ -193,6 +199,7 @@ export function BuyTicketModal({ eventId, ticket, onOpenChange }: BuyTicketModal
           quantity: data.quantity,
           countryCode,
           isForeigner,
+          couponCode: couponValidation ? couponCode.trim().toUpperCase() : undefined,
         })
       ).data,
     onSuccess: () => {
@@ -215,6 +222,10 @@ export function BuyTicketModal({ eventId, ticket, onOpenChange }: BuyTicketModal
       setCountryCode('55')
       setDdiOpen(false)
       setDdiSearch('')
+      setCouponCode('')
+      setCouponValidation(null)
+      setCouponLoading(false)
+      setCouponError('')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, reset])
@@ -226,7 +237,9 @@ export function BuyTicketModal({ eventId, ticket, onOpenChange }: BuyTicketModal
   }, [orderId])
 
   const qty = watch('quantity')
-  const total = ticket && Number.isFinite(qty) && qty > 0 ? ticket.buyerPrice * qty : null
+  const originalTotal = ticket && Number.isFinite(qty) && qty > 0 ? ticket.buyerPrice * qty : null
+  const total = couponValidation?.discountedTotal != null ? couponValidation.discountedTotal : originalTotal
+  const discountAmount = couponValidation && originalTotal != null ? originalTotal - (couponValidation.discountedTotal ?? originalTotal) : 0
   const err = (msg?: string) => (msg ? <p className="text-xs text-destructive">{msg}</p> : null)
   const order: TicketOrder | undefined = mutation.data
 
@@ -252,6 +265,35 @@ export function BuyTicketModal({ eventId, ticket, onOpenChange }: BuyTicketModal
       clearErrors('phone')
       return next
     })
+  }
+
+  const handleValidateCoupon = async () => {
+    const code = couponCode.trim().toUpperCase()
+    if (!code || !ticket) return
+    setCouponLoading(true)
+    setCouponError('')
+    setCouponValidation(null)
+    try {
+      const res = await publicCouponsApi.validate(eventId, code, qty || 1, ticket.id)
+      if (res.data.valid) {
+        setCouponValidation(res.data)
+        setCouponError('')
+      } else {
+        setCouponError(res.data.message)
+        setCouponValidation(null)
+      }
+    } catch (e) {
+      setCouponError(extractApiError(e))
+      setCouponValidation(null)
+    } finally {
+      setCouponLoading(false)
+    }
+  }
+
+  const handleRemoveCoupon = () => {
+    setCouponCode('')
+    setCouponValidation(null)
+    setCouponError('')
   }
 
   return (
@@ -281,6 +323,12 @@ export function BuyTicketModal({ eventId, ticket, onOpenChange }: BuyTicketModal
                 <span className="text-muted-foreground">E-mail</span>
                 <span className="text-right font-medium">{order.buyerEmail}</span>
               </div>
+              {order.discountAmount > 0 && (
+                <div className="flex justify-between gap-3 text-emerald-400">
+                  <span className="text-muted-foreground flex items-center gap-1"><Tag className="h-3 w-3" /> Desconto</span>
+                  <span className="font-medium">-{formatMoney(order.discountAmount)}</span>
+                </div>
+              )}
               <div className="flex justify-between gap-3 border-t border-border/50 pt-2 text-base font-bold">
                 <span>Total</span>
                 <span>{order.totalAmount === 0 ? 'Gratuito' : formatMoney(order.totalAmount)}</span>
@@ -331,17 +379,6 @@ export function BuyTicketModal({ eventId, ticket, onOpenChange }: BuyTicketModal
             </DialogHeader>
 
             <form onSubmit={handleSubmit((d) => mutation.mutate(d))} className="space-y-4" noValidate>
-              {/* Toggle estrangeiro */}
-              <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-border/50 bg-muted/30 px-3 py-2.5 text-sm transition-colors hover:bg-muted/50">
-                <input
-                  type="checkbox"
-                  checked={isForeigner}
-                  onChange={handleForeignerToggle}
-                  className="h-4 w-4 rounded border-border accent-primary"
-                />
-                <span>Sou estrangeiro / <span className="text-muted-foreground">I&apos;m a foreigner</span></span>
-              </label>
-
               <div className="space-y-1.5">
                 <Label htmlFor="by-name">
                   {isForeigner ? 'Full name / Nome completo' : 'Nome completo'}
@@ -361,21 +398,21 @@ export function BuyTicketModal({ eventId, ticket, onOpenChange }: BuyTicketModal
                       <button
                         type="button"
                         onClick={() => setDdiOpen(!ddiOpen)}
-                        className="flex h-9 min-w-[90px] items-center gap-1 rounded-md border border-input bg-background px-2.5 text-sm transition-colors hover:bg-accent focus:outline-none focus:ring-2 focus:ring-ring"
+                        className="flex h-9 min-w-[90px] items-center gap-1 rounded-md border border-input bg-card px-2.5 text-sm transition-colors hover:bg-secondary focus:outline-none focus:ring-2 focus:ring-ring"
                       >
                         <span>{selectedDdi.flag}</span>
                         <span className="font-medium">+{selectedDdi.code}</span>
                         <ChevronDown className="ml-auto h-3.5 w-3.5 text-muted-foreground" />
                       </button>
                       {ddiOpen && (
-                        <div className="absolute left-0 top-full z-50 mt-1 max-h-56 w-72 overflow-hidden rounded-lg border border-border bg-popover shadow-lg">
+                        <div className="absolute left-0 top-full z-50 mt-1 max-h-56 w-72 overflow-hidden rounded-lg border border-border bg-card shadow-xl">
                           <div className="border-b border-border p-1.5">
                             <input
                               type="text"
                               value={ddiSearch}
                               onChange={(e) => setDdiSearch(e.target.value)}
                               placeholder="Buscar país..."
-                              className="h-8 w-full rounded-md border-0 bg-muted/50 px-2.5 text-sm outline-none placeholder:text-muted-foreground"
+                              className="h-8 w-full rounded-md border border-input bg-secondary px-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-ring"
                               autoFocus
                             />
                           </div>
@@ -384,7 +421,7 @@ export function BuyTicketModal({ eventId, ticket, onOpenChange }: BuyTicketModal
                               <li key={c.code}>
                                 <button
                                   type="button"
-                                  className={`flex w-full items-center gap-2 px-3 py-1.5 text-sm transition-colors hover:bg-accent ${c.code === countryCode ? 'bg-accent font-medium' : ''}`}
+                                  className={`flex w-full items-center gap-2 px-3 py-1.5 text-sm transition-colors hover:bg-secondary ${c.code === countryCode ? 'bg-secondary font-medium text-primary' : ''}`}
                                   onClick={() => {
                                     setCountryCode(c.code)
                                     setDdiOpen(false)
@@ -464,10 +501,66 @@ export function BuyTicketModal({ eventId, ticket, onOpenChange }: BuyTicketModal
                 <div className="space-y-1.5">
                   <Label>Total</Label>
                   <div className="flex min-h-9 items-center rounded-md border border-primary/30 bg-primary/5 px-3 text-sm font-semibold">
-                    {total === null ? '—' : total === 0 ? 'Gratuito' : formatMoney(total)}
+                    {total === null ? '—' : total === 0 ? 'Gratuito' : (
+                      <span className="flex items-center gap-2">
+                        {discountAmount > 0 && (
+                          <span className="text-muted-foreground line-through text-xs">{formatMoney(originalTotal!)}</span>
+                        )}
+                        <span>{formatMoney(total)}</span>
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
+
+              {/* Cupom de desconto */}
+              <div className="space-y-1.5">
+                <Label>{isForeigner ? 'Discount coupon' : 'Cupom de desconto'}</Label>
+                {couponValidation ? (
+                  <div className="flex items-center gap-2 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm">
+                    <Tag className="h-4 w-4 text-emerald-500 shrink-0" />
+                    <span className="flex-1 text-emerald-400 font-medium">
+                      {couponCode.toUpperCase()} — {couponValidation.discountType === 'Percentage' ? `${couponValidation.discountValue}% off` : `${formatMoney(couponValidation.discountValue ?? 0)} off`}
+                    </span>
+                    <button type="button" onClick={handleRemoveCoupon} className="text-muted-foreground hover:text-foreground transition-colors">
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex gap-1.5">
+                    <Input
+                      placeholder={isForeigner ? 'Enter coupon code' : 'Digite o código do cupom'}
+                      value={couponCode}
+                      onChange={(e) => { setCouponCode(e.target.value.toUpperCase()); setCouponError('') }}
+                      className="flex-1 uppercase"
+                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleValidateCoupon() } }}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-9 px-3"
+                      disabled={!couponCode.trim() || couponLoading}
+                      onClick={handleValidateCoupon}
+                    >
+                      {couponLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : (isForeigner ? 'Apply' : 'Aplicar')}
+                    </Button>
+                  </div>
+                )}
+                {couponError && <p className="text-xs text-destructive">{couponError}</p>}
+              </div>
+
+              {/* Toggle estrangeiro */}
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground transition-colors hover:text-foreground">
+                <button
+                  type="button"
+                  onClick={handleForeignerToggle}
+                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background ${isForeigner ? 'border-primary bg-primary' : 'border-input bg-secondary'}`}
+                >
+                  <span className={`pointer-events-none block h-3.5 w-3.5 rounded-full bg-white shadow-sm transition-transform ${isForeigner ? 'translate-x-4' : 'translate-x-0.5'}`} />
+                </button>
+                <span>Sou estrangeiro / <span className="opacity-70">I&apos;m a foreigner</span></span>
+              </label>
 
               <div className="flex flex-col-reverse justify-end gap-2 pt-1 sm:flex-row">
                 <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
